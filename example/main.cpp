@@ -38,56 +38,56 @@ int main() {
                                                                     run_loop_thread,
                                                                     matching_dictionaries);
 
-  hid_manager->device_matched.connect([](auto&& registry_entry_id, auto&& device_ptr) {
-    if (device_ptr) {
-      auto hid_device = pqrs::osx::iokit_hid_device(*device_ptr);
-      std::cout << "device_matched registry_entry_id:" << registry_entry_id << std::endl;
-      if (hid_device.conforms_to(pqrs::hid::usage_page::generic_desktop,
-                                 pqrs::hid::usage::generic_desktop::keyboard)) {
-        std::cout << "  conforms_to keyboard" << std::endl;
-      }
-      if (auto manufacturer = hid_device.find_manufacturer()) {
-        std::cout << "  manufacturer:" << *manufacturer << std::endl;
-      }
-      if (auto product = hid_device.find_product()) {
-        std::cout << "  product:" << *product << std::endl;
-      }
-      if (auto serial_number = hid_device.find_serial_number()) {
-        std::cout << "  serial_number:" << *serial_number << std::endl;
-      }
-      if (auto vendor_id = hid_device.find_vendor_id()) {
-        std::cout << "  vendor_id:" << *vendor_id << std::endl;
-      }
-      if (auto product_id = hid_device.find_product_id()) {
-        std::cout << "  product_id:" << *product_id << std::endl;
-      }
-      if (auto location_id = hid_device.find_location_id()) {
-        std::cout << "  location_id:" << *location_id << std::endl;
-      }
-      if (auto country_code = hid_device.find_country_code()) {
-        std::cout << "  country_code:" << *country_code << std::endl;
-      }
-      if (auto device_address = hid_device.find_device_address()) {
-        std::cout << "  device_address:" << *device_address << std::endl;
-      }
+  auto connection = hid_manager->connect({
+      .device_matched = [](auto&& registry_entry_id, auto&& device_ptr) {
+        if (device_ptr) {
+          auto hid_device = pqrs::osx::iokit_hid_device(*device_ptr);
+          std::cout << "device_matched registry_entry_id:" << registry_entry_id << std::endl;
+          if (hid_device.conforms_to(pqrs::hid::usage_page::generic_desktop,
+                                     pqrs::hid::usage::generic_desktop::keyboard)) {
+            std::cout << "  conforms_to keyboard" << std::endl;
+          }
+          if (auto manufacturer = hid_device.find_manufacturer()) {
+            std::cout << "  manufacturer:" << *manufacturer << std::endl;
+          }
+          if (auto product = hid_device.find_product()) {
+            std::cout << "  product:" << *product << std::endl;
+          }
+          if (auto serial_number = hid_device.find_serial_number()) {
+            std::cout << "  serial_number:" << *serial_number << std::endl;
+          }
+          if (auto vendor_id = hid_device.find_vendor_id()) {
+            std::cout << "  vendor_id:" << *vendor_id << std::endl;
+          }
+          if (auto product_id = hid_device.find_product_id()) {
+            std::cout << "  product_id:" << *product_id << std::endl;
+          }
+          if (auto location_id = hid_device.find_location_id()) {
+            std::cout << "  location_id:" << *location_id << std::endl;
+          }
+          if (auto country_code = hid_device.find_country_code()) {
+            std::cout << "  country_code:" << *country_code << std::endl;
+          }
+          if (auto device_address = hid_device.find_device_address()) {
+            std::cout << "  device_address:" << *device_address << std::endl;
+          }
 
 #if 0
-      std::cout << "  ";
-      for (const auto& e : hid_device.make_elements()) {
-        std::cout << IOHIDElementGetUsagePage(*e) << "," << IOHIDElementGetUsage(*e)
-                  << " (" << IOHIDElementGetLogicalMin(*e) << " - " << IOHIDElementGetLogicalMax(*e) << "), ";
-      }
-      std::cout << std::endl;
+          std::cout << "  ";
+          for (const auto& e : hid_device.make_elements()) {
+            std::cout << IOHIDElementGetUsagePage(*e) << "," << IOHIDElementGetUsage(*e)
+                      << " (" << IOHIDElementGetLogicalMin(*e) << " - " << IOHIDElementGetLogicalMax(*e) << "), ";
+          }
+          std::cout << std::endl;
 #endif
-    }
-  });
-
-  hid_manager->device_terminated.connect([](auto&& registry_entry_id) {
-    std::cout << "device_terminated registry_entry_id:" << registry_entry_id << std::endl;
-  });
-
-  hid_manager->error_occurred.connect([](auto&& message, auto&& kern_return) {
-    std::cerr << "error_occurred " << message << " " << kern_return << std::endl;
+        }
+      },
+      .device_terminated = [](auto&& registry_entry_id) {
+        std::cout << "device_terminated registry_entry_id:" << registry_entry_id << std::endl;
+      },
+      .error_occurred = [](auto&& message, auto&& kern_return) {
+        std::cerr << "error_occurred " << message << " " << kern_return << std::endl;
+      },
   });
 
   hid_manager->async_start();
@@ -98,6 +98,7 @@ int main() {
 
   // ============================================================
 
+  connection.reset();
   hid_manager = nullptr;
 
   run_loop_thread->terminate();
