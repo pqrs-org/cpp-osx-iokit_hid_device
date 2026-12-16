@@ -1,6 +1,8 @@
+#include <pqrs/thread_wait.hpp>
 #include <IOKit/hid/IOHIDElement.h>
 #include <IOKit/hid/IOHIDUsageTables.h>
 #include <csignal>
+#include <utility>
 #include <pqrs/osx/autorelease_pool.hpp>
 #include <pqrs/osx/iokit_hid_device.hpp>
 #include <pqrs/osx/iokit_hid_manager.hpp>
@@ -34,11 +36,7 @@ int main() {
           pqrs::hid::usage::generic_desktop::pointer),
   };
 
-  auto hid_manager = std::make_unique<pqrs::osx::iokit_hid_manager>(dispatcher,
-                                                                    run_loop_thread,
-                                                                    matching_dictionaries);
-
-  auto connection = hid_manager->connect({
+  pqrs::osx::iokit_hid_manager::handlers callbacks{
       .device_matched = [](auto&& registry_entry_id, auto&& device_ptr) {
         if (device_ptr) {
           auto hid_device = pqrs::osx::iokit_hid_device(*device_ptr);
@@ -88,9 +86,26 @@ int main() {
       .error_occurred = [](auto&& message, auto&& kern_return) {
         std::cerr << "error_occurred " << message << " " << kern_return << std::endl;
       },
-  });
+  };
 
-  hid_manager->async_start();
+  auto hid_manager = pqrs::osx::iokit_hid_manager::make(dispatcher,
+                                                       run_loop_thread,
+                                                       matching_dictionaries,
+                                                       std::move(callbacks));
+  if (!hid_manager) {
+    std::cerr << "Failed to create the HID manager." << std::endl;
+    run_loop_thread->terminate();
+    dispatcher->terminate();
+    return 1;
+  }
+
+  if (!hid_manager->async_start()) {
+    std::cerr << "Failed to submit the HID manager start request." << std::endl;
+    hid_manager.reset();
+    run_loop_thread->terminate();
+    dispatcher->terminate();
+    return 1;
+  }
 
   // ============================================================
 
@@ -98,7 +113,6 @@ int main() {
 
   // ============================================================
 
-  connection.reset();
   hid_manager = nullptr;
 
   run_loop_thread->terminate();
