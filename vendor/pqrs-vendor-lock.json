@@ -6,5 +6,6 @@
   "pqrs_osx_iokit_hid_manager",
   "pqrs_osx_iokit_registry_entry",
   "pqrs_osx_iokit_types",
+  "pqrs_thread_wait",
   "ut"
 ]
