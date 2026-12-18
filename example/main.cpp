@@ -4,6 +4,7 @@
 #include <pqrs/osx/autorelease_pool.hpp>
 #include <pqrs/osx/iokit_hid_device.hpp>
 #include <pqrs/osx/iokit_hid_manager.hpp>
+#include <pqrs/osx/iokit_service_monitor.hpp>
 #include <pqrs/thread_wait.hpp>
 #include <utility>
 
@@ -19,8 +20,8 @@ int main() {
   auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
   auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source,
                                                                    pqrs::osx::autorelease_pool::execute_with_autorelease_pool);
-  auto run_loop_thread = std::make_shared<pqrs::cf::run_loop_thread>(pqrs::cf::run_loop_thread::failure_policy::abort,
-                                                                     pqrs::osx::autorelease_pool::execute_with_autorelease_pool);
+  pqrs::osx::iokit_service_monitor::initialize_shared_run_loop_thread(
+      pqrs::cf::run_loop_thread::failure_policy::abort);
 
   std::vector<pqrs::cf::cf_ptr<CFDictionaryRef>> matching_dictionaries{
       pqrs::osx::iokit_hid_manager::make_matching_dictionary(
@@ -89,21 +90,20 @@ int main() {
   };
 
   auto hid_manager = pqrs::osx::iokit_hid_manager::make(dispatcher,
-                                                        run_loop_thread,
                                                         matching_dictionaries,
                                                         std::move(callbacks));
   if (!hid_manager) {
     std::cerr << "Failed to create the HID manager." << std::endl;
-    run_loop_thread->terminate();
     dispatcher->terminate();
+    pqrs::osx::iokit_service_monitor::terminate_shared_run_loop_thread();
     return 1;
   }
 
   if (!hid_manager->async_start()) {
     std::cerr << "Failed to submit the HID manager start request." << std::endl;
     hid_manager.reset();
-    run_loop_thread->terminate();
     dispatcher->terminate();
+    pqrs::osx::iokit_service_monitor::terminate_shared_run_loop_thread();
     return 1;
   }
 
@@ -115,11 +115,9 @@ int main() {
 
   hid_manager = nullptr;
 
-  run_loop_thread->terminate();
-  run_loop_thread = nullptr;
-
   dispatcher->terminate();
   dispatcher = nullptr;
+  pqrs::osx::iokit_service_monitor::terminate_shared_run_loop_thread();
 
   std::cout << "finished" << std::endl;
 
