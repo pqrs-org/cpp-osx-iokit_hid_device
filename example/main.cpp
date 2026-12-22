@@ -1,21 +1,25 @@
 #include <IOKit/hid/IOHIDElement.h>
 #include <IOKit/hid/IOHIDUsageTables.h>
 #include <csignal>
+#include <cstdlib>
+#include <cstring>
 #include <pqrs/osx/autorelease_pool.hpp>
 #include <pqrs/osx/iokit_hid_device.hpp>
 #include <pqrs/osx/iokit_hid_manager.hpp>
 #include <pqrs/osx/iokit_service_monitor.hpp>
-#include <pqrs/thread_wait.hpp>
+#include <pthread.h>
 #include <utility>
 
-namespace {
-auto global_wait = pqrs::make_thread_wait();
-}
-
 int main() {
-  std::signal(SIGINT, [](int) {
-    global_wait->notify();
-  });
+  // Worker threads inherit this mask. Handle SIGINT on the main thread so
+  // shutdown can safely wait for callbacks and release the manager.
+  sigset_t signals;
+  sigemptyset(&signals);
+  sigaddset(&signals, SIGINT);
+  if (const auto error = pthread_sigmask(SIG_BLOCK, &signals, nullptr); error != 0) {
+    std::cerr << "pthread_sigmask failed: " << std::strerror(error) << std::endl;
+    return EXIT_FAILURE;
+  }
 
   auto time_source = std::make_shared<pqrs::dispatcher::hardware_time_source>();
   auto dispatcher = std::make_shared<pqrs::dispatcher::dispatcher>(time_source,
@@ -99,17 +103,13 @@ int main() {
     return 1;
   }
 
-  if (!hid_manager->async_start()) {
-    std::cerr << "Failed to submit the HID manager start request." << std::endl;
-    hid_manager.reset();
-    dispatcher->terminate();
-    pqrs::osx::iokit_service_monitor::terminate_shared_run_loop_thread();
-    return 1;
-  }
-
   // ============================================================
 
-  global_wait->wait_notice();
+  int received_signal = 0;
+  const auto wait_error = sigwait(&signals, &received_signal);
+  if (wait_error != 0) {
+    std::cerr << "sigwait failed: " << std::strerror(wait_error) << std::endl;
+  }
 
   // ============================================================
 
@@ -121,5 +121,5 @@ int main() {
 
   std::cout << "finished" << std::endl;
 
-  return 0;
+  return wait_error == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
 }
